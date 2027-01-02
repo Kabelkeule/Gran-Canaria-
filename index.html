@@ -1026,7 +1026,7 @@ function drawSide(){
   const m=P.filter(match).sort((a,b)=>sort==='km'?a.km-b.km:sort==='stars'?g(b.id).stars-g(a.id).stars||a.km-b.km:a.n.localeCompare(b.n,'de'));
   $('side').innerHTML=`<button class="btn near" data-locate>${IC.aim}${me?'Standort aktualisieren':'Nach meinem Standort sortieren'}</button><button class="btn near" data-add>${IC.plus}Ort hinzufügen</button><div class="head"><span>${m.length} ${m.length===1?'Ort':'Orte'}</span><select id="sort" aria-label="Sortierung"><option value="km">${me?'Nähe zu mir':'Nähe zu '+esc(HN)}</option><option value="stars">Eure Bewertung</option><option value="az">A bis Z</option></select></div>`+
   m.map(p=>{const s=g(p.id);return`<div class="it" style="--c:var(--${p.c})"><span class="ic">${IC[p.c]}</span><button class="go" data-open="${p.id}"><strong>${esc(p.n)}</strong><small>${p.r} · ${kmT(p.km)}</small>${s.stars?` <em>${'★'.repeat(s.stars)}</em>`:''}${s.fav?' <em>Gemerkt</em>':''}</button>${tick(p)}</div>`}).join('')+
-  (m.length?`<p class="note">Entfernungen sind Luftlinie ab ${me?'deinem Standort':esc(HN)}.</p>`:'<p class="note">Kein Ort passt zu diesen Filtern.</p>');
+  (m.length?`<p class="note">Entfernungen sind Luftlinie ab ${me?'deinem Standort':esc(HN)}.</p>`:'<p class="note">Kein Ort passt zu diesen Filtern.</p>')+'<p class="note" style="padding-top:0">Version 3</p>';
   $('sort').value=sort;
 }
 function head(){const n=P.filter(p=>g(p.id).seen).length;$('count').textContent=`${n} von ${P.length} gesehen`;$('prog').style.width=n/P.length*100+'%'}
@@ -1127,7 +1127,7 @@ const keepNew=()=>{try{localStorage.setItem(DK,JSON.stringify(D))}catch{}};
 function drawForm(){
   const el=$('form');hits=[];
   el.innerHTML=`<div class="top"><h2>${D.id?'Ort bearbeiten':'Ort hinzufügen'}</h2><button class="x" data-form="zu" aria-label="Schließen">${IC.x}</button></div>
-<label for="f-q">Wo ist es?</label><div class="find"><input id="f-q" type="text" placeholder="Name oder Koordinaten" autocomplete="off" enterkeyhint="search"><button class="btn" data-form="such">Suchen</button></div>
+<label for="f-q">Wo ist es?</label><div class="find"><input id="f-q" type="text" placeholder="Name oder Plus Code" autocomplete="off" enterkeyhint="search"><button class="btn" data-form="such">Suchen</button></div><p class="pos" style="margin-top:6px">Auch Koordinaten aus Google Maps gehen.</p>
 <div class="hits" id="f-h"></div>
 <div class="btns" style="margin-top:8px"><button class="btn" data-form="karte">${IC.map}Auf Karte tippen</button><button class="btn" data-form="hier">${IC.aim}Mein Standort</button></div>
 <p class="pos" id="f-p" role="status"></p>
@@ -1158,17 +1158,30 @@ function startPick(){if(!map){msg('Die Karte ist gerade nicht geladen.','bad');r
 function here(){if(pick)endPick();if(!navigator.geolocation){msg('Die Ortung geht hier nicht.','bad');return}msg('Standort wird gesucht …');
   navigator.geolocation.getCurrentPosition(p=>{if(D)setPos(p.coords.latitude,p.coords.longitude)},()=>{if(D)msg('Dein Standort wurde nicht gefunden. Erlaube den Zugriff oder tippe auf die Karte.','bad')},{enableHighAccuracy:true,timeout:20000,maximumAge:15000})}
 const ll=t=>{const m=t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||t.match(/[?&](?:q|query|destination|daddr|ll)=(-?\d+\.\d+)(?:,|%2C)(?:\+|%20)?(-?\d+\.\d+)/i)||t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)||t.match(/^\s*\(?(-?\d+[.,]\d+)\s*[,;\s]\s*(-?\d+[.,]\d+)\)?\s*$/);return m&&[+m[1].replace(',','.'),+m[2].replace(',','.')]};
+// Google Plus Codes: volle (8+2) und kurze (4+2), kurze beziehen sich immer auf Gran Canaria
+const PA='23456789CFGHJMPQRVWX';
+function plus(t){
+  const m=t.replace(/%2B/gi,'+').toUpperCase().match(/(?:^|[^0-9A-Z])([2-9CFGHJMPQRVWX]{4}(?:[2-9CFGHJMPQRVWX]{2}){0,2})\+([2-9CFGHJMPQRVWX]{2,3})(?![0-9A-Z])/);if(!m)return null;
+  const fehlt=8-m[1].length;let pre='',a=MITTE[0]+90,o=MITTE[1]+180,x=20;
+  for(let i=0;i<fehlt;i+=2){const p=Math.floor(a/x),q=Math.floor(o/x);pre+=PA[p]+PA[q];a-=p*x;o-=q*x;x/=20}
+  const c=pre+m[1]+m[2];let la=-90,lo=-180;x=20;
+  for(let i=0;i<10;i+=2){la+=PA.indexOf(c[i])*x;lo+=PA.indexOf(c[i+1])*x;x/=20}
+  let h=x*20,w=h;if(c[10]){const k=PA.indexOf(c[10]);h/=5;w/=4;la+=Math.floor(k/4)*h;lo+=k%4*w}
+  la+=h/2;lo+=w/2;
+  if(fehlt){const g=fehlt===4?1:20;if(la-MITTE[0]>g/2)la-=g;else if(MITTE[0]-la>g/2)la+=g;if(lo-MITTE[1]>g/2)lo-=g;else if(MITTE[1]-lo>g/2)lo+=g}
+  return[la,lo]}
 let busyQ=false;
 async function such(){
   const q=$('f-q').value.trim();if(!q||busyQ)return;$('f-h').innerHTML='';hits=[];
-  const c=ll(q);if(c){if(setPos(...c))$('f-q').value='';return}
-  if(/^https?:|goo\.gl/i.test(q)){msg('Aus diesem Link lässt sich die Position nicht lesen. Halte in Google Maps den Finger auf die Stelle und kopiere die Koordinaten.','bad');return}
+  const c=plus(q)||ll(q);if(c){if(setPos(...c))$('f-q').value='';return}
+  if(/^[a-z0-9]{2,8}\+[a-z0-9]{0,4}(\s|,|$)/i.test(q)){msg('Dieser Plus Code ist nicht vollständig oder enthält einen Tippfehler. Er sieht zum Beispiel so aus: XXXX+XX.','bad');return}
+  if(/^https?:|goo\.gl/i.test(q)){msg('Aus diesem Link lässt sich die Position nicht lesen. Halte in Google Maps den Finger auf die Stelle und kopiere die Koordinaten oder den Plus Code.','bad');return}
   busyQ=true;msg('Suche läuft …');
   try{const a=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=de&viewbox=-15.9,28.25,-15.3,27.7&bounded=1&q='+encodeURIComponent(q),{signal:AbortSignal.timeout?.(12000)});if(!a.ok)throw 0;
     const j=await a.json();if(!D)return;
     hits=j.map(x=>{const t=String(x.display_name||'').split(', ');return{n:String(x.name||t[0]||q),a:t.slice(1,4).join(', '),la:+x.lat,lo:+x.lon}}).filter(x=>Number.isFinite(x.la)&&Number.isFinite(x.lo));
     $('f-h').innerHTML=hits.map((h,i)=>`<button data-hit="${i}">${esc(h.n)}<small>${esc(h.a)}</small></button>`).join('');
-    hits.length?msg('Tippe auf den passenden Treffer. Suche: © OpenStreetMap-Mitwirkende'):msg('Nichts gefunden. Nimm Koordinaten aus Google Maps oder tippe auf die Karte.','bad')}
+    hits.length?msg('Tippe auf den passenden Treffer. Suche: © OpenStreetMap-Mitwirkende'):msg('Nichts gefunden. Nimm den Plus Code aus Google Maps oder tippe auf die Karte.','bad')}
   catch{if(D)msg('Die Suche geht gerade nicht. Tippe auf die Karte oder nutze deinen Standort.','bad')}
   finally{busyQ=false}
 }

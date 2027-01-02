@@ -1,5 +1,5 @@
 // Hält die App offline bereit. Online kommt immer die neueste Fassung.
-const C='gckarte-v2',FILES=['./','index.html','firebase.js','config.js','manifest.webmanifest','icon-180.png','icon-512.png'];
+const C='gckarte-v3',FILES=['./','index.html','firebase.js','config.js','manifest.webmanifest','icon-180.png','icon-512.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>Promise.all(FILES.map(f=>c.add(new Request(f,{cache:'reload'})).catch(()=>{})))))});
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('gckarte-')&&k!==C)await caches.delete(k);await clients.claim()})()));
 self.addEventListener('fetch',e=>{
